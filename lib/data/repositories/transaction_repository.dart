@@ -41,20 +41,50 @@ class TransactionRepository {
   Future<TxRecord?> byId(int id) =>
       (_db.select(_db.txEntries)..where((t) => t.id.equals(id))).getSingleOrNull();
 
-  Future<int> add(TransactionInput input) async {
+  Future<int> add(TransactionInput input) async =>
+      (await addOnce(input)).id;
+
+  /// Adds a transaction. When [entryKey] is given and a transaction with that
+  /// key already exists (a repeated or retried submission, possibly from
+  /// another process), nothing is inserted and the existing id is returned
+  /// with `duplicate: true`.
+  Future<({int id, bool duplicate})> addOnce(TransactionInput input,
+      {String? entryKey}) async {
     input.validate();
-    await _checkCategory(input.categoryId, input.type);
-    final now = DateTime.now();
-    return _db.into(_db.txEntries).insert(TxEntriesCompanion.insert(
-          amountCents: input.amountCents,
-          type: input.type.name,
-          categoryId: input.categoryId,
-          description: Value(_clean(input.description)),
-          paymentMethod: Value(_clean(input.paymentMethod)),
-          occurredAt: input.occurredAt,
-          createdAt: now,
-          updatedAt: now,
-        ));
+    Future<int?> existing() async {
+      if (entryKey == null) return null;
+      final row = await (_db.select(_db.txEntries)
+            ..where((t) => t.entryKey.equals(entryKey)))
+          .getSingleOrNull();
+      return row?.id;
+    }
+
+    try {
+      return await _db.transaction(() async {
+        final found = await existing();
+        if (found != null) return (id: found, duplicate: true);
+        await _checkCategory(input.categoryId, input.type);
+        final now = DateTime.now();
+        final id = await _db.into(_db.txEntries).insert(TxEntriesCompanion.insert(
+              amountCents: input.amountCents,
+              type: input.type.name,
+              categoryId: input.categoryId,
+              description: Value(_clean(input.description)),
+              paymentMethod: Value(_clean(input.paymentMethod)),
+              occurredAt: input.occurredAt,
+              createdAt: now,
+              updatedAt: now,
+              entryKey: Value(entryKey),
+            ));
+        return (id: id, duplicate: false);
+      });
+    } on Exception {
+      // Another process inserted the same key between our check and insert:
+      // the unique index rejected ours, so report the stored one.
+      final found = await existing();
+      if (found != null) return (id: found, duplicate: true);
+      rethrow;
+    }
   }
 
   Future<void> update(int id, TransactionInput input) async {
@@ -64,6 +94,9 @@ class TransactionRepository {
       final linked = await isAllowanceEntry(id);
       if (linked && input.type != TxType.income) {
         throw StateError('Allowance entries must stay as income.');
+      }
+      if (input.type != TxType.expense && await isSubscriptionPayment(id)) {
+        throw StateError('Subscription payments must stay as expenses.');
       }
       await (_db.update(_db.txEntries)..where((t) => t.id.equals(id))).write(
         TxEntriesCompanion(
@@ -79,12 +112,15 @@ class TransactionRepository {
     });
   }
 
-  /// Deletes a transaction; a linked allowance record is removed with it
-  /// (ON DELETE CASCADE).
+  /// Deletes a transaction; a linked allowance record or subscription payment
+  /// link is removed with it (the subscription cycle shows as unpaid again).
   Future<void> delete(int id) async {
     await _db.transaction(() async {
       await (_db.delete(_db.allowanceReceipts)
             ..where((r) => r.transactionId.equals(id)))
+          .go();
+      await (_db.delete(_db.subscriptionPayments)
+            ..where((p) => p.transactionId.equals(id)))
           .go();
       await (_db.delete(_db.txEntries)..where((t) => t.id.equals(id))).go();
     });
@@ -95,6 +131,13 @@ class TransactionRepository {
           ..where((r) => r.transactionId.equals(id)))
         .getSingleOrNull();
     return r != null;
+  }
+
+  Future<bool> isSubscriptionPayment(int id) async {
+    final p = await (_db.select(_db.subscriptionPayments)
+          ..where((p) => p.transactionId.equals(id)))
+        .getSingleOrNull();
+    return p != null;
   }
 
   Future<void> _checkCategory(int categoryId, TxType type) async {

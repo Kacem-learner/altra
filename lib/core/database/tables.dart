@@ -42,6 +42,12 @@ class TxEntries extends Table {
   DateTimeColumn get occurredAt => dateTime()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
+
+  /// Set by quick-entry methods (in-app pad, widget, lock-screen quick add).
+  /// A save retried with the same key is ignored, so an interrupted or
+  /// repeated submission never creates a duplicate. Unique when not null
+  /// (index created in AppDatabase.beforeOpen).
+  TextColumn get entryKey => text().nullable()();
 }
 
 /// One row per allowance period that has been received. The amount lives on
@@ -66,6 +72,59 @@ class Budgets extends Table {
       .references(Categories, #id, onDelete: KeyAction.cascade)();
   IntColumn get limitCents =>
       integer().check(limitCents.isBiggerThanValue(0))();
+}
+
+/// Recurring monthly payments (Netflix, gym...). This is only the schedule:
+/// nothing here counts as spending until a payment is recorded, which
+/// creates an ordinary expense transaction (see [SubscriptionPayments]).
+@DataClassName('SubscriptionRecord')
+class Subscriptions extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().withLength(min: 1, max: 60)();
+  IntColumn get amountCents =>
+      integer().check(amountCents.isBiggerThanValue(0))();
+
+  /// An expense category.
+  IntColumn get categoryId => integer().references(Categories, #id)();
+
+  /// The first due date (date only). Later due dates fall on the same day of
+  /// each month, moved to the month's last day when the month is shorter.
+  DateTimeColumn get startDate => dateTime()();
+  TextColumn get description => text().nullable()();
+
+  /// Label only, like on transactions.
+  TextColumn get paymentMethod => text().nullable()();
+
+  /// Set while the subscription is cancelled; cleared when reactivated.
+  DateTimeColumn get cancelledAt => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+}
+
+/// One row per billing cycle that has been paid, linked to the expense
+/// transaction it created. Deleting that transaction removes this row (the
+/// cycle shows as unpaid again); the transaction itself is the only record
+/// of the money spent.
+@DataClassName('SubscriptionPaymentRecord')
+class SubscriptionPayments extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get subscriptionId => integer()
+      .references(Subscriptions, #id, onDelete: KeyAction.cascade)();
+
+  /// Billing cycle, 'YYYY-MM' of its due date.
+  TextColumn get cycle => text().withLength(min: 7, max: 7)();
+
+  /// The due date of that cycle when it was paid (kept if the schedule
+  /// changes later).
+  DateTimeColumn get dueDate => dateTime()();
+  IntColumn get transactionId => integer()
+      .unique()
+      .references(TxEntries, #id, onDelete: KeyAction.cascade)();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {subscriptionId, cycle},
+      ];
 }
 
 /// Simple key/value store for preferences and profile.

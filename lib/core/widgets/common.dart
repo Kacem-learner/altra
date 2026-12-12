@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/altra_palette.dart';
@@ -348,4 +349,10 @@ class ErrorView extends StatelessWidget {
         title: 'Something went wrong',
         message: 'Your data could not be loaded. Please restart ALTRA.\n(${errorText(error)})',
       );
+}
+
+extension SafePop on BuildContext {
+  /// Closes this screen, or goes Home when it was opened directly (from the
+  /// launcher shortcut or the widget) with nothing underneath.
+  void popOrHome() => canPop() ? pop() : go('/home');
 }

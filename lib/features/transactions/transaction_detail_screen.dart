@@ -6,32 +6,11 @@ import '../../app/theme/altra_palette.dart';
 import '../../core/utils/dates.dart';
 import '../../core/widgets/common.dart';
 import '../../data/providers.dart';
+import '../../data/services/transaction_entry_service.dart';
 
 class TransactionDetailScreen extends ConsumerWidget {
   const TransactionDetailScreen({super.key, required this.id});
   final int id;
-
-  Future<void> _delete(BuildContext context, WidgetRef ref, bool linked) async {
-    final ok = await confirmAction(
-      context,
-      title: 'Delete transaction?',
-      message: linked
-          ? 'This is your recorded allowance. Deleting it also removes the allowance record for that period. This cannot be undone.'
-          : 'This permanently removes the transaction and updates your balance. This cannot be undone.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    );
-    if (!ok || !context.mounted) return;
-    try {
-      await ref.read(transactionRepositoryProvider).delete(id);
-      if (!context.mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
-      context.pop();
-      messenger.showSnackBar(const SnackBar(content: Text('Transaction deleted')));
-    } catch (e) {
-      if (context.mounted) showMessage(context, errorText(e), error: true);
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -56,6 +35,12 @@ class TransactionDetailScreen extends ConsumerWidget {
         final cat = ref.watch(categoryMapProvider)[tx.categoryId];
         final isIncome = tx.type == 'income';
         final linked = linkedIds.contains(tx.id);
+        final subId = ref.watch(subscriptionTxIdsProvider)[tx.id];
+        final subscription = subId == null
+            ? null
+            : (ref.watch(subscriptionsProvider).value ?? const [])
+                .where((s) => s.id == subId)
+                .firstOrNull;
         Widget row(IconData icon, String label, String value) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Row(
@@ -84,7 +69,14 @@ class TransactionDetailScreen extends ConsumerWidget {
               IconButton(
                 tooltip: 'Delete',
                 icon: Icon(Icons.delete_outline_rounded, color: p.expense),
-                onPressed: () => _delete(context, ref, linked),
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  if (await confirmAndDeleteTransaction(context, ref, id, linked: linked) &&
+                      context.mounted) {
+                    context.pop();
+                    messenger.showSnackBar(const SnackBar(content: Text('Transaction deleted')));
+                  }
+                },
               ),
             ],
           ),
@@ -128,6 +120,14 @@ class TransactionDetailScreen extends ConsumerWidget {
                       row(Icons.account_balance_wallet_outlined, 'Allowance',
                           'Recorded allowance'),
                     ],
+                    if (subscription != null) ...[
+                      const Divider(),
+                      InkWell(
+                        onTap: () => context.push('/subscriptions/${subscription.id}'),
+                        child: row(Icons.autorenew_rounded, 'Subscription',
+                            '${subscription.name} payment ›'),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -143,5 +143,30 @@ class TransactionDetailScreen extends ConsumerWidget {
         );
       },
     );
+  }
+}
+
+/// Asks for confirmation, then deletes the transaction through the shared
+/// entry service. Returns true when it was deleted.
+Future<bool> confirmAndDeleteTransaction(BuildContext context, WidgetRef ref, int id,
+    {required bool linked}) async {
+  final ok = await confirmAction(
+    context,
+    title: 'Delete transaction?',
+    message: linked
+        ? 'This is your recorded allowance. Deleting it also removes the allowance record for that period. This cannot be undone.'
+        : ref.read(subscriptionTxIdsProvider).containsKey(id)
+            ? 'This is a recorded subscription payment. Deleting it marks that payment as not recorded again and updates your balance. This cannot be undone.'
+            : 'This permanently removes the transaction and updates your balance. This cannot be undone.',
+    confirmLabel: 'Delete',
+    destructive: true,
+  );
+  if (!ok || !context.mounted) return false;
+  try {
+    await ref.read(transactionEntryServiceProvider).delete(id);
+    return true;
+  } catch (e) {
+    if (context.mounted) showMessage(context, errorText(e), error: true);
+    return false;
   }
 }

@@ -49,12 +49,13 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
   }
 
   Future<void> _delete(CategoryRecord c) async {
-    final ok = await confirmAction(context,
-        title: 'Delete "${c.name}"?',
-        message:
-            'It will no longer appear when adding transactions. Existing transactions keep this category, and any budget for it is removed.',
-        confirmLabel: 'Delete',
-        destructive: true);
+    final ok = await confirmAction(
+      context,
+      title: 'Delete "${c.name}"?',
+      message: 'It will no longer appear when adding transactions. Existing transactions keep this category, and any budget for it is removed.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    );
     if (!ok) return;
     try {
       await ref.read(categoryRepositoryProvider).delete(c);
@@ -78,13 +79,19 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
           labelColor: p.gold,
           unselectedLabelColor: p.muted,
           dividerColor: p.border,
-          tabs: const [Tab(text: 'Expenses'), Tab(text: 'Income')],
+          tabs: const [
+            Tab(text: 'Expenses'),
+            Tab(text: 'Income'),
+          ],
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('New category', style: TextStyle(fontWeight: FontWeight.w700)),
+        label: const Text(
+          'New category',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
       ),
       body: all.when(
         loading: () => const LoadingView(),
@@ -93,53 +100,120 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
           controller: _tabs,
           children: [
             for (final type in [TxType.expense, TxType.income])
-              ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-                children: [
-                  for (final c in list.where((c) =>
-                      c.type == type.name && !c.archived && (isStudent || !c.studentOnly)))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: AltraCard(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
-                        child: Row(
-                          children: [
-                            CategoryBadge(
-                                iconKey: c.iconKey, isIncome: type == TxType.income, size: 38),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(c.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                  if (c.isDefault)
-                                    Text(c.studentOnly ? 'Default · Student' : 'Default',
-                                        style: TextStyle(color: p.muted, fontSize: 12)),
-                                ],
-                              ),
-                            ),
-                            if (c.isDefault)
-                              Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Icon(Icons.lock_outline_rounded, size: 18, color: p.muted),
-                              )
-                            else ...[
-                              IconButton(
-                                tooltip: 'Rename',
-                                icon: const Icon(Icons.edit_outlined),
-                                onPressed: () => _edit(existing: c),
-                              ),
-                              IconButton(
-                                tooltip: 'Delete',
-                                icon: Icon(Icons.delete_outline_rounded, color: p.expense),
-                                onPressed: () => _delete(c),
-                              ),
-                            ],
-                          ],
-                        ),
+              Builder(
+                builder: (context) {
+                  final shown = list
+                      .where(
+                        (c) =>
+                            c.type == type.name &&
+                            !c.archived &&
+                            (isStudent || !c.studentOnly),
+                      )
+                      .toList();
+                  return ReorderableListView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+                    buildDefaultDragHandles: false,
+                    header: Padding(
+                      padding: const EdgeInsets.only(bottom: 10, left: 4),
+                      child: Text(
+                        'Drag the handle to change the order categories appear in.',
+                        style: TextStyle(color: p.muted, fontSize: 12.5),
                       ),
                     ),
-                ],
+                    onReorderItem: (from, to) async {
+                      final ids = [for (final c in shown) c.id];
+                      ids.insert(to, ids.removeAt(from));
+                      try {
+                        await ref.read(categoryRepositoryProvider).reorder(ids);
+                      } catch (e) {
+                        if (context.mounted) {
+                          showMessage(context, errorText(e), error: true);
+                        }
+                      }
+                    },
+                    children: [
+                      for (final (i, c) in shown.indexed)
+                        Padding(
+                          key: ValueKey(c.id),
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: AltraCard(
+                            padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
+                            child: Row(
+                              children: [
+                                ReorderableDragStartListener(
+                                  index: i,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    child: Icon(
+                                      Icons.drag_indicator_rounded,
+                                      color: p.muted,
+                                      semanticLabel: 'Reorder ${c.name}',
+                                    ),
+                                  ),
+                                ),
+                                CategoryBadge(
+                                  iconKey: c.iconKey,
+                                  isIncome: type == TxType.income,
+                                  size: 38,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        c.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      if (c.isDefault)
+                                        Text(
+                                          c.studentOnly
+                                              ? 'Default · Student'
+                                              : 'Default',
+                                          style: TextStyle(
+                                            color: p.muted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                if (c.isDefault)
+                                  Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Icon(
+                                      Icons.lock_outline_rounded,
+                                      size: 18,
+                                      color: p.muted,
+                                    ),
+                                  )
+                                else ...[
+                                  IconButton(
+                                    tooltip: 'Rename',
+                                    icon: const Icon(Icons.edit_outlined),
+                                    onPressed: () => _edit(existing: c),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Delete',
+                                    icon: Icon(
+                                      Icons.delete_outline_rounded,
+                                      color: p.expense,
+                                    ),
+                                    onPressed: () => _delete(c),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
           ],
         ),
@@ -171,15 +245,22 @@ class _CategorySheetState extends State<_CategorySheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.viewInsetsOf(context).bottom + 20),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
       child: Form(
         key: _form,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(widget.existing == null ? 'New category' : 'Edit category',
-                style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              widget.existing == null ? 'New category' : 'Edit category',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 16),
             TextFormField(
               controller: _name,
@@ -187,7 +268,8 @@ class _CategorySheetState extends State<_CategorySheet> {
               maxLength: 40,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(labelText: 'Name'),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a name' : null,
+              validator: (v) =>
+                  (v ?? '').trim().isEmpty ? 'Enter a name' : null,
             ),
             const SizedBox(height: 8),
             Text('Icon', style: TextStyle(color: p.muted)),
@@ -206,11 +288,18 @@ class _CategorySheetState extends State<_CategorySheet> {
                       child: Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(10),
-                          color: _icon == e.key ? p.gold.withValues(alpha: 0.18) : null,
-                          border: Border.all(color: _icon == e.key ? p.gold : p.border),
+                          color: _icon == e.key
+                              ? p.gold.withValues(alpha: 0.18)
+                              : null,
+                          border: Border.all(
+                            color: _icon == e.key ? p.gold : p.border,
+                          ),
                         ),
-                        child: Icon(e.value,
-                            size: 20, color: _icon == e.key ? p.gold : p.champagne),
+                        child: Icon(
+                          e.value,
+                          size: 20,
+                          color: _icon == e.key ? p.gold : p.champagne,
+                        ),
                       ),
                     ),
                 ],

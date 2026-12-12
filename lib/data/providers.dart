@@ -10,6 +10,7 @@ import 'repositories/allowance_repository.dart';
 import 'repositories/budget_repository.dart';
 import 'repositories/category_repository.dart';
 import 'repositories/settings_repository.dart';
+import 'repositories/subscription_repository.dart';
 import 'repositories/transaction_repository.dart';
 import 'services/allowance_calculator.dart';
 import 'services/budget_calculator.dart';
@@ -17,6 +18,8 @@ import 'services/data_transfer_service.dart';
 import 'services/notification_service.dart';
 import 'services/profile_image_service.dart';
 import 'services/security_service.dart';
+import 'services/subscription_schedule.dart';
+import 'services/transaction_entry_service.dart';
 
 // ---------------------------------------------------------------------------
 // Infrastructure (overridden in main()).
@@ -34,6 +37,8 @@ final allowanceRepositoryProvider =
     Provider((ref) => AllowanceRepository(ref.watch(databaseProvider)));
 final budgetRepositoryProvider =
     Provider((ref) => BudgetRepository(ref.watch(databaseProvider)));
+final subscriptionRepositoryProvider =
+    Provider((ref) => SubscriptionRepository(ref.watch(databaseProvider)));
 final dataTransferServiceProvider =
     Provider((ref) => DataTransferService(ref.watch(databaseProvider)));
 final notificationServiceProvider = Provider((ref) => NotificationService());
@@ -235,3 +240,73 @@ class TodayNotifier extends Notifier<DateTime> {
 }
 
 final todayProvider = NotifierProvider<TodayNotifier, DateTime>(TodayNotifier.new);
+
+// ---------------------------------------------------------------------------
+// Quick entry
+
+/// Categories for quick entry of [TxType], in quick-entry order: the
+/// person's chosen categories first, then the most used.
+final quickCategoriesProvider =
+    Provider.family<List<CategoryRecord>, TxType>((ref, type) {
+  final pinned = ref.watch(settingsProvider.select((s) => s.quickCategoryIds(type)));
+  final txs = ref.watch(transactionsProvider).value ?? const <TxRecord>[];
+  return orderQuickCategories(
+    ref.watch(selectableCategoriesProvider(type)),
+    pinned: pinned,
+    usage: categoryUsage(txs, ref.watch(todayProvider)),
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Subscriptions
+
+final subscriptionsProvider = StreamProvider<List<SubscriptionRecord>>(
+    (ref) => ref.watch(subscriptionRepositoryProvider).watchAll());
+
+final subscriptionPaymentsProvider = StreamProvider<List<SubscriptionPaymentRecord>>(
+    (ref) => ref.watch(subscriptionRepositoryProvider).watchPayments());
+
+/// Paid billing cycles per subscription id.
+final paidCyclesProvider = Provider<Map<int, Set<String>>>((ref) {
+  final out = <int, Set<String>>{};
+  for (final p in ref.watch(subscriptionPaymentsProvider).value ?? const []) {
+    out.putIfAbsent(p.subscriptionId, () => <String>{}).add(p.cycle);
+  }
+  return out;
+});
+
+/// Expense transaction id -> subscription id, for recorded payments.
+final subscriptionTxIdsProvider = Provider<Map<int, int>>((ref) => {
+      for (final p in ref.watch(subscriptionPaymentsProvider).value ?? const [])
+        p.transactionId: p.subscriptionId,
+    });
+
+/// A subscription with its next payment and that payment's status.
+class SubscriptionView {
+  const SubscriptionView(this.record, this.next, this.status);
+  final SubscriptionRecord record;
+
+  /// Null when cancelled.
+  final BillingCycle? next;
+  final PaymentStatus? status;
+}
+
+final subscriptionViewsProvider = Provider<AsyncValue<List<SubscriptionView>>>((ref) {
+  final now = ref.watch(todayProvider);
+  final paid = ref.watch(paidCyclesProvider);
+  ref.watch(subscriptionPaymentsProvider);
+  return ref.watch(subscriptionsProvider).whenData((subs) => [
+        for (final s in subs)
+          () {
+            final cycles = paid[s.id] ?? const <String>{};
+            final next = SubscriptionSchedule.nextPayment(s.plan, cycles, now);
+            return SubscriptionView(
+              s,
+              next,
+              next == null
+                  ? null
+                  : SubscriptionSchedule.statusOf(next, cycles, now, next: next),
+            );
+          }(),
+      ]);
+});

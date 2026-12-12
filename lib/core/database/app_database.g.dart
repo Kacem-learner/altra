@@ -622,6 +622,17 @@ class $TxEntriesTable extends TxEntries
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _entryKeyMeta = const VerificationMeta(
+    'entryKey',
+  );
+  @override
+  late final GeneratedColumn<String> entryKey = GeneratedColumn<String>(
+    'entry_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -633,6 +644,7 @@ class $TxEntriesTable extends TxEntries
     occurredAt,
     createdAt,
     updatedAt,
+    entryKey,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -718,6 +730,12 @@ class $TxEntriesTable extends TxEntries
     } else if (isInserting) {
       context.missing(_updatedAtMeta);
     }
+    if (data.containsKey('entry_key')) {
+      context.handle(
+        _entryKeyMeta,
+        entryKey.isAcceptableOrUnknown(data['entry_key']!, _entryKeyMeta),
+      );
+    }
     return context;
   }
 
@@ -763,6 +781,10 @@ class $TxEntriesTable extends TxEntries
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
       )!,
+      entryKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entry_key'],
+      ),
     );
   }
 
@@ -786,6 +808,12 @@ class TxRecord extends DataClass implements Insertable<TxRecord> {
   final DateTime occurredAt;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  /// Set by quick-entry methods (in-app pad, widget, lock-screen quick add).
+  /// A save retried with the same key is ignored, so an interrupted or
+  /// repeated submission never creates a duplicate. Unique when not null
+  /// (index created in AppDatabase.beforeOpen).
+  final String? entryKey;
   const TxRecord({
     required this.id,
     required this.amountCents,
@@ -796,6 +824,7 @@ class TxRecord extends DataClass implements Insertable<TxRecord> {
     required this.occurredAt,
     required this.createdAt,
     required this.updatedAt,
+    this.entryKey,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -813,6 +842,9 @@ class TxRecord extends DataClass implements Insertable<TxRecord> {
     map['occurred_at'] = Variable<DateTime>(occurredAt);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || entryKey != null) {
+      map['entry_key'] = Variable<String>(entryKey);
+    }
     return map;
   }
 
@@ -831,6 +863,9 @@ class TxRecord extends DataClass implements Insertable<TxRecord> {
       occurredAt: Value(occurredAt),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
+      entryKey: entryKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(entryKey),
     );
   }
 
@@ -849,6 +884,7 @@ class TxRecord extends DataClass implements Insertable<TxRecord> {
       occurredAt: serializer.fromJson<DateTime>(json['occurredAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      entryKey: serializer.fromJson<String?>(json['entryKey']),
     );
   }
   @override
@@ -864,6 +900,7 @@ class TxRecord extends DataClass implements Insertable<TxRecord> {
       'occurredAt': serializer.toJson<DateTime>(occurredAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'entryKey': serializer.toJson<String?>(entryKey),
     };
   }
 
@@ -877,6 +914,7 @@ class TxRecord extends DataClass implements Insertable<TxRecord> {
     DateTime? occurredAt,
     DateTime? createdAt,
     DateTime? updatedAt,
+    Value<String?> entryKey = const Value.absent(),
   }) => TxRecord(
     id: id ?? this.id,
     amountCents: amountCents ?? this.amountCents,
@@ -889,6 +927,7 @@ class TxRecord extends DataClass implements Insertable<TxRecord> {
     occurredAt: occurredAt ?? this.occurredAt,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
+    entryKey: entryKey.present ? entryKey.value : this.entryKey,
   );
   TxRecord copyWithCompanion(TxEntriesCompanion data) {
     return TxRecord(
@@ -911,6 +950,7 @@ class TxRecord extends DataClass implements Insertable<TxRecord> {
           : this.occurredAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      entryKey: data.entryKey.present ? data.entryKey.value : this.entryKey,
     );
   }
 
@@ -925,7 +965,8 @@ class TxRecord extends DataClass implements Insertable<TxRecord> {
           ..write('paymentMethod: $paymentMethod, ')
           ..write('occurredAt: $occurredAt, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('entryKey: $entryKey')
           ..write(')'))
         .toString();
   }
@@ -941,6 +982,7 @@ class TxRecord extends DataClass implements Insertable<TxRecord> {
     occurredAt,
     createdAt,
     updatedAt,
+    entryKey,
   );
   @override
   bool operator ==(Object other) =>
@@ -954,7 +996,8 @@ class TxRecord extends DataClass implements Insertable<TxRecord> {
           other.paymentMethod == this.paymentMethod &&
           other.occurredAt == this.occurredAt &&
           other.createdAt == this.createdAt &&
-          other.updatedAt == this.updatedAt);
+          other.updatedAt == this.updatedAt &&
+          other.entryKey == this.entryKey);
 }
 
 class TxEntriesCompanion extends UpdateCompanion<TxRecord> {
@@ -967,6 +1010,7 @@ class TxEntriesCompanion extends UpdateCompanion<TxRecord> {
   final Value<DateTime> occurredAt;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
+  final Value<String?> entryKey;
   const TxEntriesCompanion({
     this.id = const Value.absent(),
     this.amountCents = const Value.absent(),
@@ -977,6 +1021,7 @@ class TxEntriesCompanion extends UpdateCompanion<TxRecord> {
     this.occurredAt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.entryKey = const Value.absent(),
   });
   TxEntriesCompanion.insert({
     this.id = const Value.absent(),
@@ -988,6 +1033,7 @@ class TxEntriesCompanion extends UpdateCompanion<TxRecord> {
     required DateTime occurredAt,
     required DateTime createdAt,
     required DateTime updatedAt,
+    this.entryKey = const Value.absent(),
   }) : amountCents = Value(amountCents),
        type = Value(type),
        categoryId = Value(categoryId),
@@ -1004,6 +1050,7 @@ class TxEntriesCompanion extends UpdateCompanion<TxRecord> {
     Expression<DateTime>? occurredAt,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
+    Expression<String>? entryKey,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1015,6 +1062,7 @@ class TxEntriesCompanion extends UpdateCompanion<TxRecord> {
       if (occurredAt != null) 'occurred_at': occurredAt,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (entryKey != null) 'entry_key': entryKey,
     });
   }
 
@@ -1028,6 +1076,7 @@ class TxEntriesCompanion extends UpdateCompanion<TxRecord> {
     Value<DateTime>? occurredAt,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
+    Value<String?>? entryKey,
   }) {
     return TxEntriesCompanion(
       id: id ?? this.id,
@@ -1039,6 +1088,7 @@ class TxEntriesCompanion extends UpdateCompanion<TxRecord> {
       occurredAt: occurredAt ?? this.occurredAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      entryKey: entryKey ?? this.entryKey,
     );
   }
 
@@ -1072,6 +1122,9 @@ class TxEntriesCompanion extends UpdateCompanion<TxRecord> {
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
+    if (entryKey.present) {
+      map['entry_key'] = Variable<String>(entryKey.value);
+    }
     return map;
   }
 
@@ -1086,7 +1139,8 @@ class TxEntriesCompanion extends UpdateCompanion<TxRecord> {
           ..write('paymentMethod: $paymentMethod, ')
           ..write('occurredAt: $occurredAt, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('entryKey: $entryKey')
           ..write(')'))
         .toString();
   }
@@ -1884,6 +1938,1034 @@ class SettingsCompanion extends UpdateCompanion<SettingRecord> {
   }
 }
 
+class $SubscriptionsTable extends Subscriptions
+    with TableInfo<$SubscriptionsTable, SubscriptionRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SubscriptionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 60,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountCentsMeta = const VerificationMeta(
+    'amountCents',
+  );
+  @override
+  late final GeneratedColumn<int> amountCents = GeneratedColumn<int>(
+    'amount_cents',
+    aliasedName,
+    false,
+    check: () => ComparableExpr(amountCents).isBiggerThanValue(0),
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
+    'categoryId',
+  );
+  @override
+  late final GeneratedColumn<int> categoryId = GeneratedColumn<int>(
+    'category_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES categories (id)',
+    ),
+  );
+  static const VerificationMeta _startDateMeta = const VerificationMeta(
+    'startDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startDate = GeneratedColumn<DateTime>(
+    'start_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _paymentMethodMeta = const VerificationMeta(
+    'paymentMethod',
+  );
+  @override
+  late final GeneratedColumn<String> paymentMethod = GeneratedColumn<String>(
+    'payment_method',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cancelledAtMeta = const VerificationMeta(
+    'cancelledAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> cancelledAt = GeneratedColumn<DateTime>(
+    'cancelled_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    amountCents,
+    categoryId,
+    startDate,
+    description,
+    paymentMethod,
+    cancelledAt,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'subscriptions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SubscriptionRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('amount_cents')) {
+      context.handle(
+        _amountCentsMeta,
+        amountCents.isAcceptableOrUnknown(
+          data['amount_cents']!,
+          _amountCentsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_amountCentsMeta);
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+        _categoryIdMeta,
+        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_categoryIdMeta);
+    }
+    if (data.containsKey('start_date')) {
+      context.handle(
+        _startDateMeta,
+        startDate.isAcceptableOrUnknown(data['start_date']!, _startDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startDateMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('payment_method')) {
+      context.handle(
+        _paymentMethodMeta,
+        paymentMethod.isAcceptableOrUnknown(
+          data['payment_method']!,
+          _paymentMethodMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cancelled_at')) {
+      context.handle(
+        _cancelledAtMeta,
+        cancelledAt.isAcceptableOrUnknown(
+          data['cancelled_at']!,
+          _cancelledAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SubscriptionRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SubscriptionRecord(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      amountCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_cents'],
+      )!,
+      categoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}category_id'],
+      )!,
+      startDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}start_date'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      ),
+      paymentMethod: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payment_method'],
+      ),
+      cancelledAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}cancelled_at'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SubscriptionsTable createAlias(String alias) {
+    return $SubscriptionsTable(attachedDatabase, alias);
+  }
+}
+
+class SubscriptionRecord extends DataClass
+    implements Insertable<SubscriptionRecord> {
+  final int id;
+  final String name;
+  final int amountCents;
+
+  /// An expense category.
+  final int categoryId;
+
+  /// The first due date (date only). Later due dates fall on the same day of
+  /// each month, moved to the month's last day when the month is shorter.
+  final DateTime startDate;
+  final String? description;
+
+  /// Label only, like on transactions.
+  final String? paymentMethod;
+
+  /// Set while the subscription is cancelled; cleared when reactivated.
+  final DateTime? cancelledAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const SubscriptionRecord({
+    required this.id,
+    required this.name,
+    required this.amountCents,
+    required this.categoryId,
+    required this.startDate,
+    this.description,
+    this.paymentMethod,
+    this.cancelledAt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['name'] = Variable<String>(name);
+    map['amount_cents'] = Variable<int>(amountCents);
+    map['category_id'] = Variable<int>(categoryId);
+    map['start_date'] = Variable<DateTime>(startDate);
+    if (!nullToAbsent || description != null) {
+      map['description'] = Variable<String>(description);
+    }
+    if (!nullToAbsent || paymentMethod != null) {
+      map['payment_method'] = Variable<String>(paymentMethod);
+    }
+    if (!nullToAbsent || cancelledAt != null) {
+      map['cancelled_at'] = Variable<DateTime>(cancelledAt);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  SubscriptionsCompanion toCompanion(bool nullToAbsent) {
+    return SubscriptionsCompanion(
+      id: Value(id),
+      name: Value(name),
+      amountCents: Value(amountCents),
+      categoryId: Value(categoryId),
+      startDate: Value(startDate),
+      description: description == null && nullToAbsent
+          ? const Value.absent()
+          : Value(description),
+      paymentMethod: paymentMethod == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paymentMethod),
+      cancelledAt: cancelledAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cancelledAt),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory SubscriptionRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SubscriptionRecord(
+      id: serializer.fromJson<int>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      amountCents: serializer.fromJson<int>(json['amountCents']),
+      categoryId: serializer.fromJson<int>(json['categoryId']),
+      startDate: serializer.fromJson<DateTime>(json['startDate']),
+      description: serializer.fromJson<String?>(json['description']),
+      paymentMethod: serializer.fromJson<String?>(json['paymentMethod']),
+      cancelledAt: serializer.fromJson<DateTime?>(json['cancelledAt']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'name': serializer.toJson<String>(name),
+      'amountCents': serializer.toJson<int>(amountCents),
+      'categoryId': serializer.toJson<int>(categoryId),
+      'startDate': serializer.toJson<DateTime>(startDate),
+      'description': serializer.toJson<String?>(description),
+      'paymentMethod': serializer.toJson<String?>(paymentMethod),
+      'cancelledAt': serializer.toJson<DateTime?>(cancelledAt),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  SubscriptionRecord copyWith({
+    int? id,
+    String? name,
+    int? amountCents,
+    int? categoryId,
+    DateTime? startDate,
+    Value<String?> description = const Value.absent(),
+    Value<String?> paymentMethod = const Value.absent(),
+    Value<DateTime?> cancelledAt = const Value.absent(),
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => SubscriptionRecord(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    amountCents: amountCents ?? this.amountCents,
+    categoryId: categoryId ?? this.categoryId,
+    startDate: startDate ?? this.startDate,
+    description: description.present ? description.value : this.description,
+    paymentMethod: paymentMethod.present
+        ? paymentMethod.value
+        : this.paymentMethod,
+    cancelledAt: cancelledAt.present ? cancelledAt.value : this.cancelledAt,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  SubscriptionRecord copyWithCompanion(SubscriptionsCompanion data) {
+    return SubscriptionRecord(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      amountCents: data.amountCents.present
+          ? data.amountCents.value
+          : this.amountCents,
+      categoryId: data.categoryId.present
+          ? data.categoryId.value
+          : this.categoryId,
+      startDate: data.startDate.present ? data.startDate.value : this.startDate,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      paymentMethod: data.paymentMethod.present
+          ? data.paymentMethod.value
+          : this.paymentMethod,
+      cancelledAt: data.cancelledAt.present
+          ? data.cancelledAt.value
+          : this.cancelledAt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubscriptionRecord(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('amountCents: $amountCents, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('startDate: $startDate, ')
+          ..write('description: $description, ')
+          ..write('paymentMethod: $paymentMethod, ')
+          ..write('cancelledAt: $cancelledAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    amountCents,
+    categoryId,
+    startDate,
+    description,
+    paymentMethod,
+    cancelledAt,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SubscriptionRecord &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.amountCents == this.amountCents &&
+          other.categoryId == this.categoryId &&
+          other.startDate == this.startDate &&
+          other.description == this.description &&
+          other.paymentMethod == this.paymentMethod &&
+          other.cancelledAt == this.cancelledAt &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class SubscriptionsCompanion extends UpdateCompanion<SubscriptionRecord> {
+  final Value<int> id;
+  final Value<String> name;
+  final Value<int> amountCents;
+  final Value<int> categoryId;
+  final Value<DateTime> startDate;
+  final Value<String?> description;
+  final Value<String?> paymentMethod;
+  final Value<DateTime?> cancelledAt;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  const SubscriptionsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.amountCents = const Value.absent(),
+    this.categoryId = const Value.absent(),
+    this.startDate = const Value.absent(),
+    this.description = const Value.absent(),
+    this.paymentMethod = const Value.absent(),
+    this.cancelledAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  SubscriptionsCompanion.insert({
+    this.id = const Value.absent(),
+    required String name,
+    required int amountCents,
+    required int categoryId,
+    required DateTime startDate,
+    this.description = const Value.absent(),
+    this.paymentMethod = const Value.absent(),
+    this.cancelledAt = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+  }) : name = Value(name),
+       amountCents = Value(amountCents),
+       categoryId = Value(categoryId),
+       startDate = Value(startDate),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<SubscriptionRecord> custom({
+    Expression<int>? id,
+    Expression<String>? name,
+    Expression<int>? amountCents,
+    Expression<int>? categoryId,
+    Expression<DateTime>? startDate,
+    Expression<String>? description,
+    Expression<String>? paymentMethod,
+    Expression<DateTime>? cancelledAt,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (amountCents != null) 'amount_cents': amountCents,
+      if (categoryId != null) 'category_id': categoryId,
+      if (startDate != null) 'start_date': startDate,
+      if (description != null) 'description': description,
+      if (paymentMethod != null) 'payment_method': paymentMethod,
+      if (cancelledAt != null) 'cancelled_at': cancelledAt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  SubscriptionsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<int>? amountCents,
+    Value<int>? categoryId,
+    Value<DateTime>? startDate,
+    Value<String?>? description,
+    Value<String?>? paymentMethod,
+    Value<DateTime?>? cancelledAt,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+  }) {
+    return SubscriptionsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      amountCents: amountCents ?? this.amountCents,
+      categoryId: categoryId ?? this.categoryId,
+      startDate: startDate ?? this.startDate,
+      description: description ?? this.description,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      cancelledAt: cancelledAt ?? this.cancelledAt,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (amountCents.present) {
+      map['amount_cents'] = Variable<int>(amountCents.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<int>(categoryId.value);
+    }
+    if (startDate.present) {
+      map['start_date'] = Variable<DateTime>(startDate.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (paymentMethod.present) {
+      map['payment_method'] = Variable<String>(paymentMethod.value);
+    }
+    if (cancelledAt.present) {
+      map['cancelled_at'] = Variable<DateTime>(cancelledAt.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubscriptionsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('amountCents: $amountCents, ')
+          ..write('categoryId: $categoryId, ')
+          ..write('startDate: $startDate, ')
+          ..write('description: $description, ')
+          ..write('paymentMethod: $paymentMethod, ')
+          ..write('cancelledAt: $cancelledAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SubscriptionPaymentsTable extends SubscriptionPayments
+    with TableInfo<$SubscriptionPaymentsTable, SubscriptionPaymentRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SubscriptionPaymentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _subscriptionIdMeta = const VerificationMeta(
+    'subscriptionId',
+  );
+  @override
+  late final GeneratedColumn<int> subscriptionId = GeneratedColumn<int>(
+    'subscription_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES subscriptions (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _cycleMeta = const VerificationMeta('cycle');
+  @override
+  late final GeneratedColumn<String> cycle = GeneratedColumn<String>(
+    'cycle',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 7,
+      maxTextLength: 7,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dueDateMeta = const VerificationMeta(
+    'dueDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> dueDate = GeneratedColumn<DateTime>(
+    'due_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _transactionIdMeta = const VerificationMeta(
+    'transactionId',
+  );
+  @override
+  late final GeneratedColumn<int> transactionId = GeneratedColumn<int>(
+    'transaction_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'UNIQUE REFERENCES transactions (id) ON DELETE CASCADE',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    subscriptionId,
+    cycle,
+    dueDate,
+    transactionId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'subscription_payments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SubscriptionPaymentRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('subscription_id')) {
+      context.handle(
+        _subscriptionIdMeta,
+        subscriptionId.isAcceptableOrUnknown(
+          data['subscription_id']!,
+          _subscriptionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_subscriptionIdMeta);
+    }
+    if (data.containsKey('cycle')) {
+      context.handle(
+        _cycleMeta,
+        cycle.isAcceptableOrUnknown(data['cycle']!, _cycleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cycleMeta);
+    }
+    if (data.containsKey('due_date')) {
+      context.handle(
+        _dueDateMeta,
+        dueDate.isAcceptableOrUnknown(data['due_date']!, _dueDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dueDateMeta);
+    }
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+        _transactionIdMeta,
+        transactionId.isAcceptableOrUnknown(
+          data['transaction_id']!,
+          _transactionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transactionIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {subscriptionId, cycle},
+  ];
+  @override
+  SubscriptionPaymentRecord map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SubscriptionPaymentRecord(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      subscriptionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}subscription_id'],
+      )!,
+      cycle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cycle'],
+      )!,
+      dueDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}due_date'],
+      )!,
+      transactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}transaction_id'],
+      )!,
+    );
+  }
+
+  @override
+  $SubscriptionPaymentsTable createAlias(String alias) {
+    return $SubscriptionPaymentsTable(attachedDatabase, alias);
+  }
+}
+
+class SubscriptionPaymentRecord extends DataClass
+    implements Insertable<SubscriptionPaymentRecord> {
+  final int id;
+  final int subscriptionId;
+
+  /// Billing cycle, 'YYYY-MM' of its due date.
+  final String cycle;
+
+  /// The due date of that cycle when it was paid (kept if the schedule
+  /// changes later).
+  final DateTime dueDate;
+  final int transactionId;
+  const SubscriptionPaymentRecord({
+    required this.id,
+    required this.subscriptionId,
+    required this.cycle,
+    required this.dueDate,
+    required this.transactionId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['subscription_id'] = Variable<int>(subscriptionId);
+    map['cycle'] = Variable<String>(cycle);
+    map['due_date'] = Variable<DateTime>(dueDate);
+    map['transaction_id'] = Variable<int>(transactionId);
+    return map;
+  }
+
+  SubscriptionPaymentsCompanion toCompanion(bool nullToAbsent) {
+    return SubscriptionPaymentsCompanion(
+      id: Value(id),
+      subscriptionId: Value(subscriptionId),
+      cycle: Value(cycle),
+      dueDate: Value(dueDate),
+      transactionId: Value(transactionId),
+    );
+  }
+
+  factory SubscriptionPaymentRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SubscriptionPaymentRecord(
+      id: serializer.fromJson<int>(json['id']),
+      subscriptionId: serializer.fromJson<int>(json['subscriptionId']),
+      cycle: serializer.fromJson<String>(json['cycle']),
+      dueDate: serializer.fromJson<DateTime>(json['dueDate']),
+      transactionId: serializer.fromJson<int>(json['transactionId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'subscriptionId': serializer.toJson<int>(subscriptionId),
+      'cycle': serializer.toJson<String>(cycle),
+      'dueDate': serializer.toJson<DateTime>(dueDate),
+      'transactionId': serializer.toJson<int>(transactionId),
+    };
+  }
+
+  SubscriptionPaymentRecord copyWith({
+    int? id,
+    int? subscriptionId,
+    String? cycle,
+    DateTime? dueDate,
+    int? transactionId,
+  }) => SubscriptionPaymentRecord(
+    id: id ?? this.id,
+    subscriptionId: subscriptionId ?? this.subscriptionId,
+    cycle: cycle ?? this.cycle,
+    dueDate: dueDate ?? this.dueDate,
+    transactionId: transactionId ?? this.transactionId,
+  );
+  SubscriptionPaymentRecord copyWithCompanion(
+    SubscriptionPaymentsCompanion data,
+  ) {
+    return SubscriptionPaymentRecord(
+      id: data.id.present ? data.id.value : this.id,
+      subscriptionId: data.subscriptionId.present
+          ? data.subscriptionId.value
+          : this.subscriptionId,
+      cycle: data.cycle.present ? data.cycle.value : this.cycle,
+      dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubscriptionPaymentRecord(')
+          ..write('id: $id, ')
+          ..write('subscriptionId: $subscriptionId, ')
+          ..write('cycle: $cycle, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('transactionId: $transactionId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, subscriptionId, cycle, dueDate, transactionId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SubscriptionPaymentRecord &&
+          other.id == this.id &&
+          other.subscriptionId == this.subscriptionId &&
+          other.cycle == this.cycle &&
+          other.dueDate == this.dueDate &&
+          other.transactionId == this.transactionId);
+}
+
+class SubscriptionPaymentsCompanion
+    extends UpdateCompanion<SubscriptionPaymentRecord> {
+  final Value<int> id;
+  final Value<int> subscriptionId;
+  final Value<String> cycle;
+  final Value<DateTime> dueDate;
+  final Value<int> transactionId;
+  const SubscriptionPaymentsCompanion({
+    this.id = const Value.absent(),
+    this.subscriptionId = const Value.absent(),
+    this.cycle = const Value.absent(),
+    this.dueDate = const Value.absent(),
+    this.transactionId = const Value.absent(),
+  });
+  SubscriptionPaymentsCompanion.insert({
+    this.id = const Value.absent(),
+    required int subscriptionId,
+    required String cycle,
+    required DateTime dueDate,
+    required int transactionId,
+  }) : subscriptionId = Value(subscriptionId),
+       cycle = Value(cycle),
+       dueDate = Value(dueDate),
+       transactionId = Value(transactionId);
+  static Insertable<SubscriptionPaymentRecord> custom({
+    Expression<int>? id,
+    Expression<int>? subscriptionId,
+    Expression<String>? cycle,
+    Expression<DateTime>? dueDate,
+    Expression<int>? transactionId,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (subscriptionId != null) 'subscription_id': subscriptionId,
+      if (cycle != null) 'cycle': cycle,
+      if (dueDate != null) 'due_date': dueDate,
+      if (transactionId != null) 'transaction_id': transactionId,
+    });
+  }
+
+  SubscriptionPaymentsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? subscriptionId,
+    Value<String>? cycle,
+    Value<DateTime>? dueDate,
+    Value<int>? transactionId,
+  }) {
+    return SubscriptionPaymentsCompanion(
+      id: id ?? this.id,
+      subscriptionId: subscriptionId ?? this.subscriptionId,
+      cycle: cycle ?? this.cycle,
+      dueDate: dueDate ?? this.dueDate,
+      transactionId: transactionId ?? this.transactionId,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (subscriptionId.present) {
+      map['subscription_id'] = Variable<int>(subscriptionId.value);
+    }
+    if (cycle.present) {
+      map['cycle'] = Variable<String>(cycle.value);
+    }
+    if (dueDate.present) {
+      map['due_date'] = Variable<DateTime>(dueDate.value);
+    }
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<int>(transactionId.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubscriptionPaymentsCompanion(')
+          ..write('id: $id, ')
+          ..write('subscriptionId: $subscriptionId, ')
+          ..write('cycle: $cycle, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('transactionId: $transactionId')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -1893,6 +2975,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $AllowanceReceiptsTable(this);
   late final $BudgetsTable budgets = $BudgetsTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
+  late final $SubscriptionsTable subscriptions = $SubscriptionsTable(this);
+  late final $SubscriptionPaymentsTable subscriptionPayments =
+      $SubscriptionPaymentsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1903,6 +2988,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     allowanceReceipts,
     budgets,
     settings,
+    subscriptions,
+    subscriptionPayments,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -1919,6 +3006,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('budgets', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'subscriptions',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('subscription_payments', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'transactions',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('subscription_payments', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -1979,6 +3080,24 @@ final class $$CategoriesTableReferences
     ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_budgetsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$SubscriptionsTable, List<SubscriptionRecord>>
+  _subscriptionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.subscriptions,
+    aliasName: 'categories__id__subscriptions__category_id',
+  );
+
+  $$SubscriptionsTableProcessedTableManager get subscriptionsRefs {
+    final manager = $$SubscriptionsTableTableManager(
+      $_db,
+      $_db.subscriptions,
+    ).filter((f) => f.categoryId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_subscriptionsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -2075,6 +3194,31 @@ class $$CategoriesTableFilterComposer
           }) => $$BudgetsTableFilterComposer(
             $db: $db,
             $table: $db.budgets,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> subscriptionsRefs(
+    Expression<bool> Function($$SubscriptionsTableFilterComposer f) f,
+  ) {
+    final $$SubscriptionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.subscriptions,
+      getReferencedColumn: (t) => t.categoryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubscriptionsTableFilterComposer(
+            $db: $db,
+            $table: $db.subscriptions,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -2219,6 +3363,31 @@ class $$CategoriesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> subscriptionsRefs<T extends Object>(
+    Expression<T> Function($$SubscriptionsTableAnnotationComposer a) f,
+  ) {
+    final $$SubscriptionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.subscriptions,
+      getReferencedColumn: (t) => t.categoryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubscriptionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.subscriptions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CategoriesTableTableManager
@@ -2234,7 +3403,11 @@ class $$CategoriesTableTableManager
           $$CategoriesTableUpdateCompanionBuilder,
           (CategoryRecord, $$CategoriesTableReferences),
           CategoryRecord,
-          PrefetchHooks Function({bool txEntriesRefs, bool budgetsRefs})
+          PrefetchHooks Function({
+            bool txEntriesRefs,
+            bool budgetsRefs,
+            bool subscriptionsRefs,
+          })
         > {
   $$CategoriesTableTableManager(_$AppDatabase db, $CategoriesTable table)
     : super(
@@ -2296,12 +3469,17 @@ class $$CategoriesTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({txEntriesRefs = false, budgetsRefs = false}) {
+              ({
+                txEntriesRefs = false,
+                budgetsRefs = false,
+                subscriptionsRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (txEntriesRefs) db.txEntries,
                     if (budgetsRefs) db.budgets,
+                    if (subscriptionsRefs) db.subscriptions,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -2346,6 +3524,26 @@ class $$CategoriesTableTableManager
                           referencedColumn: 'category_id',
                           typedResults: items,
                         ),
+                      if (subscriptionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CategoryRecord,
+                          $CategoriesTable,
+                          SubscriptionRecord,
+                          $SubscriptionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CategoriesTableReferences
+                              ._subscriptionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CategoriesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).subscriptionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'category_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -2366,7 +3564,11 @@ typedef $$CategoriesTableProcessedTableManager =
       $$CategoriesTableUpdateCompanionBuilder,
       (CategoryRecord, $$CategoriesTableReferences),
       CategoryRecord,
-      PrefetchHooks Function({bool txEntriesRefs, bool budgetsRefs})
+      PrefetchHooks Function({
+        bool txEntriesRefs,
+        bool budgetsRefs,
+        bool subscriptionsRefs,
+      })
     >;
 typedef $$TxEntriesTableCreateCompanionBuilder = TxEntriesCompanion Function({
   Value<int> id,
@@ -2378,6 +3580,7 @@ typedef $$TxEntriesTableCreateCompanionBuilder = TxEntriesCompanion Function({
   required DateTime occurredAt,
   required DateTime createdAt,
   required DateTime updatedAt,
+  Value<String?> entryKey,
 });
 typedef $$TxEntriesTableUpdateCompanionBuilder = TxEntriesCompanion Function({
   Value<int> id,
@@ -2389,6 +3592,7 @@ typedef $$TxEntriesTableUpdateCompanionBuilder = TxEntriesCompanion Function({
   Value<DateTime> occurredAt,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
+  Value<String?> entryKey,
 });
 
 final class $$TxEntriesTableReferences
@@ -2430,6 +3634,31 @@ final class $$TxEntriesTableReferences
 
     final cache = $_typedResult.readTableOrNull(
       _allowanceReceiptsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $SubscriptionPaymentsTable,
+    List<SubscriptionPaymentRecord>
+  >
+  _subscriptionPaymentsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.subscriptionPayments,
+        aliasName: 'transactions__id__subscription_payments__transaction_id',
+      );
+
+  $$SubscriptionPaymentsTableProcessedTableManager
+  get subscriptionPaymentsRefs {
+    final manager = $$SubscriptionPaymentsTableTableManager(
+      $_db,
+      $_db.subscriptionPayments,
+    ).filter((f) => f.transactionId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _subscriptionPaymentsRefsTable($_db),
     );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
@@ -2486,6 +3715,11 @@ class $$TxEntriesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get entryKey => $composableBuilder(
+    column: $table.entryKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$CategoriesTableFilterComposer get categoryId {
     final $$CategoriesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -2525,6 +3759,31 @@ class $$TxEntriesTableFilterComposer
           }) => $$AllowanceReceiptsTableFilterComposer(
             $db: $db,
             $table: $db.allowanceReceipts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> subscriptionPaymentsRefs(
+    Expression<bool> Function($$SubscriptionPaymentsTableFilterComposer f) f,
+  ) {
+    final $$SubscriptionPaymentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.subscriptionPayments,
+      getReferencedColumn: (t) => t.transactionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubscriptionPaymentsTableFilterComposer(
+            $db: $db,
+            $table: $db.subscriptionPayments,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -2581,6 +3840,11 @@ class $$TxEntriesTableOrderingComposer
 
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entryKey => $composableBuilder(
+    column: $table.entryKey,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -2649,6 +3913,9 @@ class $$TxEntriesTableAnnotationComposer
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
+  GeneratedColumn<String> get entryKey =>
+      $composableBuilder(column: $table.entryKey, builder: (column) => column);
+
   $$CategoriesTableAnnotationComposer get categoryId {
     final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -2697,6 +3964,32 @@ class $$TxEntriesTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> subscriptionPaymentsRefs<T extends Object>(
+    Expression<T> Function($$SubscriptionPaymentsTableAnnotationComposer a) f,
+  ) {
+    final $$SubscriptionPaymentsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.subscriptionPayments,
+          getReferencedColumn: (t) => t.transactionId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$SubscriptionPaymentsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.subscriptionPayments,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$TxEntriesTableTableManager
@@ -2712,7 +4005,11 @@ class $$TxEntriesTableTableManager
           $$TxEntriesTableUpdateCompanionBuilder,
           (TxRecord, $$TxEntriesTableReferences),
           TxRecord,
-          PrefetchHooks Function({bool categoryId, bool allowanceReceiptsRefs})
+          PrefetchHooks Function({
+            bool categoryId,
+            bool allowanceReceiptsRefs,
+            bool subscriptionPaymentsRefs,
+          })
         > {
   $$TxEntriesTableTableManager(_$AppDatabase db, $TxEntriesTable table)
     : super(
@@ -2736,6 +4033,7 @@ class $$TxEntriesTableTableManager
                 Value<DateTime> occurredAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
+                Value<String?> entryKey = const Value.absent(),
               }) => TxEntriesCompanion(
                 id: id,
                 amountCents: amountCents,
@@ -2746,6 +4044,7 @@ class $$TxEntriesTableTableManager
                 occurredAt: occurredAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                entryKey: entryKey,
               ),
           createCompanionCallback:
               ({
@@ -2758,6 +4057,7 @@ class $$TxEntriesTableTableManager
                 required DateTime occurredAt,
                 required DateTime createdAt,
                 required DateTime updatedAt,
+                Value<String?> entryKey = const Value.absent(),
               }) => TxEntriesCompanion.insert(
                 id: id,
                 amountCents: amountCents,
@@ -2768,6 +4068,7 @@ class $$TxEntriesTableTableManager
                 occurredAt: occurredAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                entryKey: entryKey,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -2778,11 +4079,16 @@ class $$TxEntriesTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({categoryId = false, allowanceReceiptsRefs = false}) {
+              ({
+                categoryId = false,
+                allowanceReceiptsRefs = false,
+                subscriptionPaymentsRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (allowanceReceiptsRefs) db.allowanceReceipts,
+                    if (subscriptionPaymentsRefs) db.subscriptionPayments,
                   ],
                   addJoins:
                       <
@@ -2836,6 +4142,26 @@ class $$TxEntriesTableTableManager
                           referencedColumn: 'transaction_id',
                           typedResults: items,
                         ),
+                      if (subscriptionPaymentsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          TxRecord,
+                          $TxEntriesTable,
+                          SubscriptionPaymentRecord,
+                          $SubscriptionPaymentsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TxEntriesTableReferences
+                              ._subscriptionPaymentsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$TxEntriesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).subscriptionPaymentsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'transaction_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -2856,7 +4182,11 @@ typedef $$TxEntriesTableProcessedTableManager =
       $$TxEntriesTableUpdateCompanionBuilder,
       (TxRecord, $$TxEntriesTableReferences),
       TxRecord,
-      PrefetchHooks Function({bool categoryId, bool allowanceReceiptsRefs})
+      PrefetchHooks Function({
+        bool categoryId,
+        bool allowanceReceiptsRefs,
+        bool subscriptionPaymentsRefs,
+      })
     >;
 typedef $$AllowanceReceiptsTableCreateCompanionBuilder =
     AllowanceReceiptsCompanion Function({
@@ -3577,6 +4907,945 @@ typedef $$SettingsTableProcessedTableManager =
       SettingRecord,
       PrefetchHooks Function()
     >;
+typedef $$SubscriptionsTableCreateCompanionBuilder =
+    SubscriptionsCompanion Function({
+      Value<int> id,
+      required String name,
+      required int amountCents,
+      required int categoryId,
+      required DateTime startDate,
+      Value<String?> description,
+      Value<String?> paymentMethod,
+      Value<DateTime?> cancelledAt,
+      required DateTime createdAt,
+      required DateTime updatedAt,
+    });
+typedef $$SubscriptionsTableUpdateCompanionBuilder =
+    SubscriptionsCompanion Function({
+      Value<int> id,
+      Value<String> name,
+      Value<int> amountCents,
+      Value<int> categoryId,
+      Value<DateTime> startDate,
+      Value<String?> description,
+      Value<String?> paymentMethod,
+      Value<DateTime?> cancelledAt,
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+    });
+
+final class $$SubscriptionsTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $SubscriptionsTable, SubscriptionRecord> {
+  $$SubscriptionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CategoriesTable _categoryIdTable(_$AppDatabase db) =>
+      db.categories.createAlias('subscriptions__category_id__categories__id');
+
+  $$CategoriesTableProcessedTableManager get categoryId {
+    final $_column = $_itemColumn<int>('category_id')!;
+
+    final manager = $$CategoriesTableTableManager(
+      $_db,
+      $_db.categories,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_categoryIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $SubscriptionPaymentsTable,
+    List<SubscriptionPaymentRecord>
+  >
+  _subscriptionPaymentsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.subscriptionPayments,
+        aliasName: 'subscriptions__id__subscription_payments__subscription_id',
+      );
+
+  $$SubscriptionPaymentsTableProcessedTableManager
+  get subscriptionPaymentsRefs {
+    final manager = $$SubscriptionPaymentsTableTableManager(
+      $_db,
+      $_db.subscriptionPayments,
+    ).filter((f) => f.subscriptionId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _subscriptionPaymentsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$SubscriptionsTableFilterComposer
+    extends Composer<_$AppDatabase, $SubscriptionsTable> {
+  $$SubscriptionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountCents => $composableBuilder(
+    column: $table.amountCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startDate => $composableBuilder(
+    column: $table.startDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get paymentMethod => $composableBuilder(
+    column: $table.paymentMethod,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CategoriesTableFilterComposer get categoryId {
+    final $$CategoriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableFilterComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> subscriptionPaymentsRefs(
+    Expression<bool> Function($$SubscriptionPaymentsTableFilterComposer f) f,
+  ) {
+    final $$SubscriptionPaymentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.subscriptionPayments,
+      getReferencedColumn: (t) => t.subscriptionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubscriptionPaymentsTableFilterComposer(
+            $db: $db,
+            $table: $db.subscriptionPayments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$SubscriptionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $SubscriptionsTable> {
+  $$SubscriptionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountCents => $composableBuilder(
+    column: $table.amountCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startDate => $composableBuilder(
+    column: $table.startDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get paymentMethod => $composableBuilder(
+    column: $table.paymentMethod,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CategoriesTableOrderingComposer get categoryId {
+    final $$CategoriesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableOrderingComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SubscriptionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SubscriptionsTable> {
+  $$SubscriptionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<int> get amountCents => $composableBuilder(
+    column: $table.amountCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get startDate =>
+      $composableBuilder(column: $table.startDate, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get paymentMethod => $composableBuilder(
+    column: $table.paymentMethod,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$CategoriesTableAnnotationComposer get categoryId {
+    final $$CategoriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.categoryId,
+      referencedTable: $db.categories,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CategoriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.categories,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> subscriptionPaymentsRefs<T extends Object>(
+    Expression<T> Function($$SubscriptionPaymentsTableAnnotationComposer a) f,
+  ) {
+    final $$SubscriptionPaymentsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.subscriptionPayments,
+          getReferencedColumn: (t) => t.subscriptionId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$SubscriptionPaymentsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.subscriptionPayments,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$SubscriptionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SubscriptionsTable,
+          SubscriptionRecord,
+          $$SubscriptionsTableFilterComposer,
+          $$SubscriptionsTableOrderingComposer,
+          $$SubscriptionsTableAnnotationComposer,
+          $$SubscriptionsTableCreateCompanionBuilder,
+          $$SubscriptionsTableUpdateCompanionBuilder,
+          (SubscriptionRecord, $$SubscriptionsTableReferences),
+          SubscriptionRecord,
+          PrefetchHooks Function({
+            bool categoryId,
+            bool subscriptionPaymentsRefs,
+          })
+        > {
+  $$SubscriptionsTableTableManager(_$AppDatabase db, $SubscriptionsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SubscriptionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SubscriptionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SubscriptionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<int> amountCents = const Value.absent(),
+                Value<int> categoryId = const Value.absent(),
+                Value<DateTime> startDate = const Value.absent(),
+                Value<String?> description = const Value.absent(),
+                Value<String?> paymentMethod = const Value.absent(),
+                Value<DateTime?> cancelledAt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => SubscriptionsCompanion(
+                id: id,
+                name: name,
+                amountCents: amountCents,
+                categoryId: categoryId,
+                startDate: startDate,
+                description: description,
+                paymentMethod: paymentMethod,
+                cancelledAt: cancelledAt,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String name,
+                required int amountCents,
+                required int categoryId,
+                required DateTime startDate,
+                Value<String?> description = const Value.absent(),
+                Value<String?> paymentMethod = const Value.absent(),
+                Value<DateTime?> cancelledAt = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+              }) => SubscriptionsCompanion.insert(
+                id: id,
+                name: name,
+                amountCents: amountCents,
+                categoryId: categoryId,
+                startDate: startDate,
+                description: description,
+                paymentMethod: paymentMethod,
+                cancelledAt: cancelledAt,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SubscriptionsTable, SubscriptionRecord>(table),
+                  $$SubscriptionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({categoryId = false, subscriptionPaymentsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (subscriptionPaymentsRefs) db.subscriptionPayments,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (categoryId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.categoryId,
+                            referencedTable: $$SubscriptionsTableReferences
+                                ._categoryIdTable(db),
+                            referencedColumn: $$SubscriptionsTableReferences
+                                ._categoryIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (subscriptionPaymentsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          SubscriptionRecord,
+                          $SubscriptionsTable,
+                          SubscriptionPaymentRecord,
+                          $SubscriptionPaymentsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SubscriptionsTableReferences
+                              ._subscriptionPaymentsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SubscriptionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).subscriptionPaymentsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'subscription_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$SubscriptionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SubscriptionsTable,
+      SubscriptionRecord,
+      $$SubscriptionsTableFilterComposer,
+      $$SubscriptionsTableOrderingComposer,
+      $$SubscriptionsTableAnnotationComposer,
+      $$SubscriptionsTableCreateCompanionBuilder,
+      $$SubscriptionsTableUpdateCompanionBuilder,
+      (SubscriptionRecord, $$SubscriptionsTableReferences),
+      SubscriptionRecord,
+      PrefetchHooks Function({bool categoryId, bool subscriptionPaymentsRefs})
+    >;
+typedef $$SubscriptionPaymentsTableCreateCompanionBuilder =
+    SubscriptionPaymentsCompanion Function({
+      Value<int> id,
+      required int subscriptionId,
+      required String cycle,
+      required DateTime dueDate,
+      required int transactionId,
+    });
+typedef $$SubscriptionPaymentsTableUpdateCompanionBuilder =
+    SubscriptionPaymentsCompanion Function({
+      Value<int> id,
+      Value<int> subscriptionId,
+      Value<String> cycle,
+      Value<DateTime> dueDate,
+      Value<int> transactionId,
+    });
+
+final class $$SubscriptionPaymentsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $SubscriptionPaymentsTable,
+          SubscriptionPaymentRecord
+        > {
+  $$SubscriptionPaymentsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $SubscriptionsTable _subscriptionIdTable(_$AppDatabase db) => db
+      .subscriptions
+      .createAlias('subscription_payments__subscription_id__subscriptions__id');
+
+  $$SubscriptionsTableProcessedTableManager get subscriptionId {
+    final $_column = $_itemColumn<int>('subscription_id')!;
+
+    final manager = $$SubscriptionsTableTableManager(
+      $_db,
+      $_db.subscriptions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_subscriptionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $TxEntriesTable _transactionIdTable(_$AppDatabase db) => db.txEntries
+      .createAlias('subscription_payments__transaction_id__transactions__id');
+
+  $$TxEntriesTableProcessedTableManager get transactionId {
+    final $_column = $_itemColumn<int>('transaction_id')!;
+
+    final manager = $$TxEntriesTableTableManager(
+      $_db,
+      $_db.txEntries,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_transactionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SubscriptionPaymentsTableFilterComposer
+    extends Composer<_$AppDatabase, $SubscriptionPaymentsTable> {
+  $$SubscriptionPaymentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cycle => $composableBuilder(
+    column: $table.cycle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SubscriptionsTableFilterComposer get subscriptionId {
+    final $$SubscriptionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.subscriptionId,
+      referencedTable: $db.subscriptions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubscriptionsTableFilterComposer(
+            $db: $db,
+            $table: $db.subscriptions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TxEntriesTableFilterComposer get transactionId {
+    final $$TxEntriesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.txEntries,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TxEntriesTableFilterComposer(
+            $db: $db,
+            $table: $db.txEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SubscriptionPaymentsTableOrderingComposer
+    extends Composer<_$AppDatabase, $SubscriptionPaymentsTable> {
+  $$SubscriptionPaymentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cycle => $composableBuilder(
+    column: $table.cycle,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SubscriptionsTableOrderingComposer get subscriptionId {
+    final $$SubscriptionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.subscriptionId,
+      referencedTable: $db.subscriptions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubscriptionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.subscriptions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TxEntriesTableOrderingComposer get transactionId {
+    final $$TxEntriesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.txEntries,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TxEntriesTableOrderingComposer(
+            $db: $db,
+            $table: $db.txEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SubscriptionPaymentsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SubscriptionPaymentsTable> {
+  $$SubscriptionPaymentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get cycle =>
+      $composableBuilder(column: $table.cycle, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get dueDate =>
+      $composableBuilder(column: $table.dueDate, builder: (column) => column);
+
+  $$SubscriptionsTableAnnotationComposer get subscriptionId {
+    final $$SubscriptionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.subscriptionId,
+      referencedTable: $db.subscriptions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SubscriptionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.subscriptions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TxEntriesTableAnnotationComposer get transactionId {
+    final $$TxEntriesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.txEntries,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TxEntriesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.txEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SubscriptionPaymentsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SubscriptionPaymentsTable,
+          SubscriptionPaymentRecord,
+          $$SubscriptionPaymentsTableFilterComposer,
+          $$SubscriptionPaymentsTableOrderingComposer,
+          $$SubscriptionPaymentsTableAnnotationComposer,
+          $$SubscriptionPaymentsTableCreateCompanionBuilder,
+          $$SubscriptionPaymentsTableUpdateCompanionBuilder,
+          (SubscriptionPaymentRecord, $$SubscriptionPaymentsTableReferences),
+          SubscriptionPaymentRecord,
+          PrefetchHooks Function({bool subscriptionId, bool transactionId})
+        > {
+  $$SubscriptionPaymentsTableTableManager(
+    _$AppDatabase db,
+    $SubscriptionPaymentsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SubscriptionPaymentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SubscriptionPaymentsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$SubscriptionPaymentsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> subscriptionId = const Value.absent(),
+                Value<String> cycle = const Value.absent(),
+                Value<DateTime> dueDate = const Value.absent(),
+                Value<int> transactionId = const Value.absent(),
+              }) => SubscriptionPaymentsCompanion(
+                id: id,
+                subscriptionId: subscriptionId,
+                cycle: cycle,
+                dueDate: dueDate,
+                transactionId: transactionId,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int subscriptionId,
+                required String cycle,
+                required DateTime dueDate,
+                required int transactionId,
+              }) => SubscriptionPaymentsCompanion.insert(
+                id: id,
+                subscriptionId: subscriptionId,
+                cycle: cycle,
+                dueDate: dueDate,
+                transactionId: transactionId,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $SubscriptionPaymentsTable,
+                    SubscriptionPaymentRecord
+                  >(table),
+                  $$SubscriptionPaymentsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({subscriptionId = false, transactionId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (subscriptionId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.subscriptionId,
+                            referencedTable:
+                                $$SubscriptionPaymentsTableReferences
+                                    ._subscriptionIdTable(db),
+                            referencedColumn:
+                                $$SubscriptionPaymentsTableReferences
+                                    ._subscriptionIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+                        if (transactionId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.transactionId,
+                            referencedTable:
+                                $$SubscriptionPaymentsTableReferences
+                                    ._transactionIdTable(db),
+                            referencedColumn:
+                                $$SubscriptionPaymentsTableReferences
+                                    ._transactionIdTable(db)
+                                    .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$SubscriptionPaymentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SubscriptionPaymentsTable,
+      SubscriptionPaymentRecord,
+      $$SubscriptionPaymentsTableFilterComposer,
+      $$SubscriptionPaymentsTableOrderingComposer,
+      $$SubscriptionPaymentsTableAnnotationComposer,
+      $$SubscriptionPaymentsTableCreateCompanionBuilder,
+      $$SubscriptionPaymentsTableUpdateCompanionBuilder,
+      (SubscriptionPaymentRecord, $$SubscriptionPaymentsTableReferences),
+      SubscriptionPaymentRecord,
+      PrefetchHooks Function({bool subscriptionId, bool transactionId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3591,4 +5860,8 @@ class $AppDatabaseManager {
       $$BudgetsTableTableManager(_db, _db.budgets);
   $$SettingsTableTableManager get settings =>
       $$SettingsTableTableManager(_db, _db.settings);
+  $$SubscriptionsTableTableManager get subscriptions =>
+      $$SubscriptionsTableTableManager(_db, _db.subscriptions);
+  $$SubscriptionPaymentsTableTableManager get subscriptionPayments =>
+      $$SubscriptionPaymentsTableTableManager(_db, _db.subscriptionPayments);
 }

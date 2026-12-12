@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backspace key: gold-tinted with a gold edge so it stands apart from the digits. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#44F5C94B">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#33F5C94B" />
+            <stroke android:width="1dp" android:color="#99F5C94B" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+</ripple>

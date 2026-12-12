@@ -26,7 +26,8 @@ class DataTransferService {
   final AppDatabase _db;
 
   static const backupFormat = 'altra-backup';
-  static const backupVersion = 1;
+  /// 2 adds subscriptions and their payment links (older backups have none).
+  static const backupVersion = 2;
 
   static String _stamp(DateTime d) =>
       '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}_'
@@ -131,6 +132,31 @@ class DataTransferService {
         for (final b in await _db.select(_db.budgets).get())
           {'id': b.id, 'categoryId': b.categoryId, 'limitCents': b.limitCents},
       ],
+      'subscriptions': [
+        for (final s in await _db.select(_db.subscriptions).get())
+          {
+            'id': s.id,
+            'name': s.name,
+            'amountCents': s.amountCents,
+            'categoryId': s.categoryId,
+            'startDate': iso(s.startDate),
+            'description': s.description,
+            'paymentMethod': s.paymentMethod,
+            'cancelledAt': s.cancelledAt == null ? null : iso(s.cancelledAt!),
+            'createdAt': iso(s.createdAt),
+            'updatedAt': iso(s.updatedAt),
+          },
+      ],
+      'subscriptionPayments': [
+        for (final p in await _db.select(_db.subscriptionPayments).get())
+          {
+            'id': p.id,
+            'subscriptionId': p.subscriptionId,
+            'cycle': p.cycle,
+            'dueDate': iso(p.dueDate),
+            'transactionId': p.transactionId,
+          },
+      ],
     };
   }
 
@@ -185,6 +211,8 @@ class DataTransferService {
 
     try {
       await _db.transaction(() async {
+        await _db.delete(_db.subscriptionPayments).go();
+        await _db.delete(_db.subscriptions).go();
         await _db.delete(_db.allowanceReceipts).go();
         await _db.delete(_db.budgets).go();
         await _db.delete(_db.txEntries).go();
@@ -236,6 +264,36 @@ class DataTransferService {
                   id: Value(bu['id'] as int),
                   categoryId: Value(bu['categoryId'] as int?),
                   limitCents: bu['limitCents'] as int,
+                ));
+          }
+          for (final s in (data['subscriptions'] as List? ?? const [])
+              .cast<Map<String, dynamic>>()) {
+            b.insert(
+                _db.subscriptions,
+                SubscriptionsCompanion.insert(
+                  id: Value(s['id'] as int),
+                  name: s['name'] as String,
+                  amountCents: s['amountCents'] as int,
+                  categoryId: s['categoryId'] as int,
+                  startDate: d(s['startDate']),
+                  description: Value(s['description'] as String?),
+                  paymentMethod: Value(s['paymentMethod'] as String?),
+                  cancelledAt:
+                      Value(s['cancelledAt'] == null ? null : d(s['cancelledAt'])),
+                  createdAt: d(s['createdAt']),
+                  updatedAt: d(s['updatedAt']),
+                ));
+          }
+          for (final p in (data['subscriptionPayments'] as List? ?? const [])
+              .cast<Map<String, dynamic>>()) {
+            b.insert(
+                _db.subscriptionPayments,
+                SubscriptionPaymentsCompanion.insert(
+                  id: Value(p['id'] as int),
+                  subscriptionId: p['subscriptionId'] as int,
+                  cycle: p['cycle'] as String,
+                  dueDate: d(p['dueDate']),
+                  transactionId: p['transactionId'] as int,
                 ));
           }
         });

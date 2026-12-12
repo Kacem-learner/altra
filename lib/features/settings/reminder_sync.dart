@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
 import '../../data/services/allowance_calculator.dart';
+import '../../data/services/subscription_reminders.dart';
 
 /// Applies the saved reminder preferences to the system scheduler.
 /// Returns false if the system refused to schedule them.
@@ -22,7 +23,11 @@ Future<bool> syncReminders(WidgetRef ref) async {
     } else {
       await n.cancelAllowance();
     }
-    return true;
+    return await syncSubscriptionReminders(
+      repo: ref.read(subscriptionRepositoryProvider),
+      notifications: n,
+      settings: s,
+    );
   } catch (e) {
     // Reminders are optional; never block the app.
     debugPrint('Could not schedule reminders: $e');

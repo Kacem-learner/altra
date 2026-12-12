@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="altra_background">#111111</color>
-    <color name="ic_launcher_background">#111111</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
     <color name="altra_gold">#F5C94B</color>
+    <!-- Home-screen widget (ALTRA dark palette). -->
+    <color name="altra_card">#201C18</color>
+    <color name="altra_key">#2A241E</color>
+    <color name="altra_border">#39312A</color>
+    <color name="altra_champagne">#D6B98C</color>
+    <color name="altra_text">#F5F1E8</color>
+    <color name="altra_muted">#99918A</color>
+    <color name="altra_expense">#E8826F</color>
+    <color name="altra_on_gold">#111111</color>
 </resources>

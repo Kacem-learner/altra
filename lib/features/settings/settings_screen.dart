@@ -280,6 +280,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle: ref.money(s.openingBalanceCents), onTap: _editOpening),
                 tile(Icons.category_outlined, 'Manage categories',
                     onTap: () => context.push('/categories')),
+                tile(Icons.autorenew_rounded, 'Subscriptions',
+                    subtitle: 'Monthly payments and reminders',
+                    onTap: () => context.push('/subscriptions')),
+                tile(Icons.bolt_rounded, 'Quick entry',
+                    subtitle: s.quickEntryEnabled
+                        ? 'Widget, Quick Settings tile and shortcut'
+                        : 'Off outside the app',
+                    onTap: () => context.push('/quick-entry')),
                 if (!s.isStudent)
                   tile(Icons.donut_large_rounded, 'Budgets', onTap: () => context.go('/plan'))
                 else
@@ -287,7 +295,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ]),
               group('Notifications & security', [
                 tile(Icons.notifications_outlined, 'Reminders',
-                    subtitle: s.dailyReminder || s.allowanceReminder ? 'On' : 'Off',
+                    subtitle: s.dailyReminder || s.allowanceReminder || s.subscriptionReminders
+                        ? 'On'
+                        : 'Off',
                     onTap: () => context.push('/notifications')),
                 tile(Icons.lock_outline_rounded, 'App lock',
                     subtitle: s.lockEnabled ? 'PIN${s.biometricEnabled ? ' + biometrics' : ''}' : 'Off',

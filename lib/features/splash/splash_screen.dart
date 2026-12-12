@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/providers.dart';
+import '../../data/services/launch_route.dart';
+import '../../data/services/subscription_reminders.dart';
 
 /// Shows the official ALTRA logo briefly, then continues.
 class SplashScreen extends ConsumerStatefulWidget {
@@ -16,10 +18,21 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(milliseconds: 1400), () {
+    Future.delayed(const Duration(milliseconds: 1400), () async {
       if (!mounted) return;
       final onboarded = ref.read(settingsProvider).onboarded;
+      // Opened from the launcher shortcut, the widget or a reminder: go to that page,
+      // on top of Home so Back returns there.
+      final launched = onboarded ? await LaunchRoute.take() : null;
+      // Or from a subscription reminder.
+      final route = launched ??
+          (onboarded
+              ? reminderRoute(
+                  (await ref.read(notificationServiceProvider).launchResponse())?.payload)
+              : null);
+      if (!mounted) return;
       context.go(onboarded ? '/home' : '/onboarding');
+      if (route != null) context.push(route);
     });
   }
 

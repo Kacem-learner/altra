@@ -23,13 +23,57 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- altra://app/quick (launcher shortcut, widget) is handled by MainActivity
+                 through the altra/launch channel, not Flutter deep linking. -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
 
+        <!-- Lock-screen quick add: an add-only screen in its own process,
+             opened from the Quick Settings tile below. -->
+        <activity
+            android:name=".QuickAddActivity"
+            android:exported="false"
+            android:process=":quickadd"
+            android:taskAffinity="com.altra.altra.quickadd"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@style/NormalTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".QuickAddTileService"
+            android:exported="true"
+            android:label="Quick add"
+            android:icon="@drawable/ic_tile_add"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Home-screen quick-entry widget. Shows no balances. -->
+        <receiver
+            android:name=".AltraWidgetProvider"
+            android:exported="false"
+            android:label="ALTRA quick entry">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/altra_widget_info" />
+        </receiver>
+
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <!-- Reminder actions ("Mark as paid", "Dismiss"). -->
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

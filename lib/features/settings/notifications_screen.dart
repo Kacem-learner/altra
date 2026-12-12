@@ -106,8 +106,67 @@ class NotificationsScreen extends ConsumerWidget {
               ],
             ),
           ),
+          const SizedBox(height: 22),
+          const SectionHeader('Subscription reminders'),
+          AltraCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.autorenew_rounded),
+                  title: const Text('Remind me before payments'),
+                  subtitle: Text(
+                      'From 5 days before each due date through the due date, until it is '
+                      'marked as paid',
+                      style: TextStyle(color: p.muted)),
+                  value: s.subscriptionReminders,
+                  onChanged: (v) async {
+                    if (v && !await _ensurePermission(context, ref)) return;
+                    await controller.update((x) => x.copyWith(subscriptionReminders: v));
+                    if (context.mounted) await _sync(context, ref);
+                  },
+                ),
+                if (s.subscriptionReminders) ...[
+                  const Divider(indent: 56),
+                  for (final (hour, label) in const [
+                    (8, '8:00 AM'),
+                    (13, '1:00 PM'),
+                    (21, '9:00 PM'),
+                  ])
+                    CheckboxListTile(
+                      secondary: const Icon(Icons.schedule_rounded),
+                      title: Text(label),
+                      value: s.subscriptionReminderHours.contains(hour),
+                      onChanged: (v) async {
+                        final hours = {...s.subscriptionReminderHours};
+                        v == true ? hours.add(hour) : hours.remove(hour);
+                        if (hours.isEmpty) {
+                          showMessage(context,
+                              'Keep at least one time, or turn subscription reminders off.',
+                              error: true);
+                          return;
+                        }
+                        await controller.update((x) => x.copyWith(
+                            subscriptionReminderHours: [
+                              for (final h in const [8, 13, 21])
+                                if (hours.contains(h)) h,
+                            ]));
+                        if (context.mounted) await _sync(context, ref);
+                      },
+                    ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'If notifications are blocked, upcoming payments still show on Home and in '
+            'Subscriptions.',
+            style: TextStyle(color: p.muted, fontSize: 12.5),
+          ),
         ],
       ),
     );
   }
 }
+

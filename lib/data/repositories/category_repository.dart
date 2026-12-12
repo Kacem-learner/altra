@@ -60,6 +60,16 @@ class CategoryRepository {
     });
   }
 
+  /// Saves a new order for categories (the given ids, first to last).
+  Future<void> reorder(List<int> orderedIds) async {
+    await _db.transaction(() async {
+      for (var i = 0; i < orderedIds.length; i++) {
+        await (_db.update(_db.categories)..where((c) => c.id.equals(orderedIds[i])))
+            .write(CategoriesCompanion(sortOrder: Value(i)));
+      }
+    });
+  }
+
   Future<int> allowanceCategoryId() async {
     final row = await (_db.select(_db.categories)
           ..where((c) =>
